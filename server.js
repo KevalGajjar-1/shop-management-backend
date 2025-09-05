@@ -14,9 +14,9 @@ app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 // Routes
-app.use('/api/auth', require('./routes/auth'));
-app.use('/api/shops', require('./routes/shop'));
-app.use('/api/products', require('./routes/product'));
+app.use('/auth', require('./routes/auth'));
+app.use('/shops', require('./routes/shop'));
+app.use('/products', require('./routes/product'));
 
 // Health check
 app.get('/', (req, res) => {
@@ -24,10 +24,10 @@ app.get('/', (req, res) => {
     message: 'Shop Management API is running!',
     version: '1.0.0',
     endpoints: {
-      auth: '/api/auth (POST /register, POST /login)',
-      shops: '/api/shops (GET, POST, PUT /:id, DELETE /:id)',
-      'shops-with-products': '/api/shops/with-products (GET)',
-      products: '/api/products (GET, POST, PUT /:id, DELETE /:id, GET /shop/:shopId)'
+      auth: '/auth (POST /register, POST /login)',
+      shops: '/shops (GET, POST, PUT /:id, DELETE /:id)',
+      'shops-with-products': '/shops/with-products (GET)',
+      products: '/products (GET, POST, PUT /:id, DELETE /:id, GET /shop/:shopId)'
     },
     timestamp: new Date().toISOString()
   });
@@ -57,5 +57,5 @@ const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => {
   console.log(`🚀 Server is running on port ${PORT}`);
   console.log(`📱 Environment: ${process.env.NODE_ENV}`);
-  console.log(`🔗 API Base URL: http://localhost:${PORT}/api`);
+  console.log(`🔗 API Base URL: http://localhost:${PORT}/`);
 });

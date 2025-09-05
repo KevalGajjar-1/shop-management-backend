@@ -17,9 +17,9 @@ const createShop = async (req, res) => {
     const { name, description, address, phone } = req.body;
 
     // Check if shop with same name already exists for this user
-    const existingShop = await Shop.findOne({ 
-      name: { $regex: new RegExp(`^${name}$`, 'i') }, 
-      owner: req.user._id 
+    const existingShop = await Shop.findOne({
+      name: { $regex: new RegExp(`^${name}$`, 'i') },
+      owner: req.user._id
     });
 
     if (existingShop) {
@@ -66,9 +66,9 @@ const updateShop = async (req, res) => {
       });
     }
 
-    const shop = await Shop.findOne({ 
-      _id: req.params.id, 
-      owner: req.user._id 
+    const shop = await Shop.findOne({
+      _id: req.params.id,
+      owner: req.user._id
     });
 
     if (!shop) {
@@ -119,20 +119,47 @@ const updateShop = async (req, res) => {
   }
 };
 
-// Get all shops (user's own shops)
+// ✅ Get all shops with pagination and search
 const getAllShops = async (req, res) => {
   try {
-    const shops = await Shop.find({ owner: req.user._id })
+    const { search = '', page = 1, limit = 10 } = req.query;
+    
+    // Build query
+    let query = { owner: req.user._id };
+    
+    // Add search filter if provided
+    if (search.trim()) {
+      const searchRegex = new RegExp(search.trim(), 'i');
+      query.name = searchRegex;
+    }
+
+    // Calculate pagination
+    const skip = (parseInt(page) - 1) * parseInt(limit);
+    const limitNum = parseInt(limit);
+
+    // Get total count for pagination info
+    const total = await Shop.countDocuments(query);
+    
+    // Fetch shops with pagination
+    const shops = await Shop.find(query)
       .populate('owner', 'name email')
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limitNum);
 
     res.status(200).json({
       success: true,
       message: 'Shops retrieved successfully',
-      count: shops.length,
-      data: shops
+      data: shops,
+      pagination: {
+        currentPage: parseInt(page),
+        totalPages: Math.ceil(total / limitNum),
+        totalItems: total,
+        itemsPerPage: limitNum,
+        hasNextPage: skip + shops.length < total,
+        hasPrevPage: parseInt(page) > 1
+      }
     });
-
   } catch (error) {
     res.status(500).json({
       success: false,
@@ -142,9 +169,16 @@ const getAllShops = async (req, res) => {
   }
 };
 
-// Get all shops with their products (SPECIAL API as requested)
+// ✅ Get all shops with their products (with pagination)
 const getAllShopsWithProducts = async (req, res) => {
   try {
+    const { page = 1, limit = 10 } = req.query;
+    const skip = (parseInt(page) - 1) * parseInt(limit);
+    const limitNum = parseInt(limit);
+
+    // Get total count
+    const totalShops = await Shop.countDocuments({ owner: req.user._id });
+
     const shopsWithProducts = await Shop.aggregate([
       {
         $match: { owner: req.user._id }
@@ -187,14 +221,27 @@ const getAllShopsWithProducts = async (req, res) => {
       },
       {
         $sort: { createdAt: -1 }
+      },
+      {
+        $skip: skip
+      },
+      {
+        $limit: limitNum
       }
     ]);
 
     res.status(200).json({
       success: true,
       message: 'Shops with products retrieved successfully',
-      count: shopsWithProducts.length,
-      data: shopsWithProducts
+      data: shopsWithProducts,
+      pagination: {
+        currentPage: parseInt(page),
+        totalPages: Math.ceil(totalShops / limitNum),
+        totalItems: totalShops,
+        itemsPerPage: limitNum,
+        hasNextPage: skip + shopsWithProducts.length < totalShops,
+        hasPrevPage: parseInt(page) > 1
+      }
     });
 
   } catch (error) {
@@ -209,9 +256,9 @@ const getAllShopsWithProducts = async (req, res) => {
 // Get single shop by ID
 const getShopById = async (req, res) => {
   try {
-    const shop = await Shop.findOne({ 
-      _id: req.params.id, 
-      owner: req.user._id 
+    const shop = await Shop.findOne({
+      _id: req.params.id,
+      owner: req.user._id
     }).populate('owner', 'name email');
 
     if (!shop) {
@@ -236,12 +283,12 @@ const getShopById = async (req, res) => {
   }
 };
 
-// Delete shop
+// ✅ Delete shop and all its products
 const deleteShop = async (req, res) => {
   try {
-    const shop = await Shop.findOne({ 
-      _id: req.params.id, 
-      owner: req.user._id 
+    const shop = await Shop.findOne({
+      _id: req.params.id,
+      owner: req.user._id
     });
 
     if (!shop) {
@@ -251,20 +298,18 @@ const deleteShop = async (req, res) => {
       });
     }
 
-    // Check if shop has products
-    const productCount = await Product.countDocuments({ shop: req.params.id });
-    if (productCount > 0) {
-      return res.status(400).json({
-        success: false,
-        message: `Cannot delete shop. It has ${productCount} products. Please delete all products first.`
-      });
-    }
+    // Delete all products associated with this shop
+    const deletedProducts = await Product.deleteMany({ shop: req.params.id });
 
+    // Delete the shop
     await Shop.findByIdAndDelete(req.params.id);
 
     res.status(200).json({
       success: true,
-      message: 'Shop deleted successfully'
+      message: `Shop deleted successfully along with ${deletedProducts.deletedCount} products`,
+      data: {
+        deletedProductsCount: deletedProducts.deletedCount
+      }
     });
 
   } catch (error) {

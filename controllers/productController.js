@@ -17,9 +17,9 @@ const createProduct = async (req, res) => {
     const { name, description, price, category, stock, shop } = req.body;
 
     // Verify that the shop belongs to the authenticated user
-    const shopExists = await Shop.findOne({ 
-      _id: shop, 
-      owner: req.user._id 
+    const shopExists = await Shop.findOne({
+      _id: shop,
+      owner: req.user._id
     });
 
     if (!shopExists) {
@@ -142,53 +142,60 @@ const updateProduct = async (req, res) => {
   }
 };
 
-// Get all products (user's products from all their shops)
+// ✅ Get all products with pagination and search
 const getAllProducts = async (req, res) => {
   try {
     const { page = 1, limit = 10, category, shop, search } = req.query;
-    
-    // Build query
-    let query = {};
-    
+
     // Get all shops owned by the user
     const userShops = await Shop.find({ owner: req.user._id }).select('_id');
     const userShopIds = userShops.map(shop => shop._id);
-    
-    query.shop = { $in: userShopIds };
+
+    // Build query
+    let query = { shop: { $in: userShopIds } };
 
     // Add filters
-    if (category) {
-      query.category = { $regex: category, $options: 'i' };
-    }
-    
     if (shop) {
       query.shop = shop;
     }
-    
-    if (search) {
+
+    if (category && category.trim()) {
+      query.category = { $regex: category.trim(), $options: 'i' };
+    }
+
+    if (search && search.trim()) {
+      const searchRegex = new RegExp(search.trim(), 'i');
       query.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { description: { $regex: search, $options: 'i' } }
+        { name: searchRegex },
+        { description: searchRegex }
       ];
     }
 
+    // Calculate pagination
+    const skip = (parseInt(page) - 1) * parseInt(limit);
+    const limitNum = parseInt(limit);
+
+    // Get total count for pagination info
+    const total = await Product.countDocuments(query);
+
+    // Fetch products with pagination
     const products = await Product.find(query)
       .populate('shop', 'name address phone')
       .sort({ createdAt: -1 })
-      .limit(limit * 1)
-      .skip((page - 1) * limit);
-
-    const total = await Product.countDocuments(query);
+      .skip(skip)
+      .limit(limitNum);
 
     res.status(200).json({
       success: true,
       message: 'Products retrieved successfully',
       data: products,
       pagination: {
-        current: page,
-        pages: Math.ceil(total / limit),
-        total,
-        limit
+        currentPage: parseInt(page),
+        totalPages: Math.ceil(total / limitNum),
+        totalItems: total,
+        itemsPerPage: limitNum,
+        hasNextPage: skip + products.length < total,
+        hasPrevPage: parseInt(page) > 1
       }
     });
 
@@ -201,16 +208,16 @@ const getAllProducts = async (req, res) => {
   }
 };
 
-// Get products by shop ID
+// ✅ Get products by shop ID with pagination and search
 const getProductsByShop = async (req, res) => {
   try {
     const { shopId } = req.params;
     const { page = 1, limit = 10, category, search } = req.query;
 
     // Verify shop ownership
-    const shop = await Shop.findOne({ 
-      _id: shopId, 
-      owner: req.user._id 
+    const shop = await Shop.findOne({
+      _id: shopId,
+      owner: req.user._id
     });
 
     if (!shop) {
@@ -222,25 +229,32 @@ const getProductsByShop = async (req, res) => {
 
     // Build query
     let query = { shop: shopId };
-    
-    if (category) {
-      query.category = { $regex: category, $options: 'i' };
+
+    if (category && category.trim()) {
+      query.category = { $regex: category.trim(), $options: 'i' };
     }
-    
-    if (search) {
+
+    if (search && search.trim()) {
+      const searchRegex = new RegExp(search.trim(), 'i');
       query.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { description: { $regex: search, $options: 'i' } }
+        { name: searchRegex },
+        { description: searchRegex }
       ];
     }
 
+    // Calculate pagination
+    const skip = (parseInt(page) - 1) * parseInt(limit);
+    const limitNum = parseInt(limit);
+
+    // Get total count for pagination info
+    const total = await Product.countDocuments(query);
+
+    // Fetch products with pagination
     const products = await Product.find(query)
       .populate('shop', 'name address phone')
       .sort({ createdAt: -1 })
-      .limit(limit * 1)
-      .skip((page - 1) * limit);
-
-    const total = await Product.countDocuments(query);
+      .skip(skip)
+      .limit(limitNum);
 
     res.status(200).json({
       success: true,
@@ -248,10 +262,12 @@ const getProductsByShop = async (req, res) => {
       data: products,
       shop: shop,
       pagination: {
-        current: page,
-        pages: Math.ceil(total / limit),
-        total,
-        limit
+        currentPage: parseInt(page),
+        totalPages: Math.ceil(total / limitNum),
+        totalItems: total,
+        itemsPerPage: limitNum,
+        hasNextPage: skip + products.length < total,
+        hasPrevPage: parseInt(page) > 1
       }
     });
 
