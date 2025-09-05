@@ -52,10 +52,8 @@ const createProduct = async (req, res) => {
       shop,
     });
 
-    // ✅ Save the product first
     await product.save();
 
-    // ✅ FIXED: Populate after save using the correct method
     await product.populate('shop', 'name address phone');
 
     res.status(201).json({
