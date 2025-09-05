@@ -3,6 +3,7 @@ const Shop = require('../models/Shop');
 const { validationResult } = require('express-validator');
 
 // Create a new product
+// Create a new product
 const createProduct = async (req, res) => {
   try {
     const errors = validationResult(req);
@@ -32,7 +33,7 @@ const createProduct = async (req, res) => {
     // Check if product with same name already exists in this shop
     const existingProduct = await Product.findOne({
       name: { $regex: new RegExp(`^${name}$`, 'i') },
-      shop: shop
+      shop: shop,
     });
 
     if (existingProduct) {
@@ -48,11 +49,14 @@ const createProduct = async (req, res) => {
       price,
       category,
       stock,
-      shop
+      shop,
     });
 
+    // ✅ Save the product first
     await product.save();
-    await product.populate('shop', 'name address');
+
+    // ✅ FIXED: Populate after save using the correct method
+    await product.populate('shop', 'name address phone');
 
     res.status(201).json({
       success: true,
@@ -61,6 +65,7 @@ const createProduct = async (req, res) => {
     });
 
   } catch (error) {
+    console.error('Create product error:', error);
     res.status(500).json({
       success: false,
       message: 'Server error',
@@ -68,6 +73,7 @@ const createProduct = async (req, res) => {
     });
   }
 };
+
 
 // Update product
 const updateProduct = async (req, res) => {
@@ -154,15 +160,30 @@ const getAllProducts = async (req, res) => {
     // Build query
     let query = { shop: { $in: userShopIds } };
 
+    if (userShopIds.length === 0) {
+      return res.status(200).json({
+        success: true,
+        message: 'No shops found for this user',
+        data: [],
+        pagination: {
+          currentPage: parseInt(page),
+          totalPages: 0,
+          totalItems: 0,
+          itemsPerPage: parseInt(limit),
+          hasNextPage: false,
+          hasPrevPage: false
+        }
+      });
+    }
+
     // Add filters
     if (shop) {
       query.shop = shop;
     }
 
-    if (category && category.trim()) {
+    if (category && category.trim() && category.toLowerCase() !== 'all') {
       query.category = { $regex: category.trim(), $options: 'i' };
     }
-
     if (search && search.trim()) {
       const searchRegex = new RegExp(search.trim(), 'i');
       query.$or = [
@@ -170,7 +191,6 @@ const getAllProducts = async (req, res) => {
         { description: searchRegex }
       ];
     }
-
     // Calculate pagination
     const skip = (parseInt(page) - 1) * parseInt(limit);
     const limitNum = parseInt(limit);
@@ -180,12 +200,12 @@ const getAllProducts = async (req, res) => {
 
     // Fetch products with pagination
     const products = await Product.find(query)
-      .populate('shop', 'name address phone')
+      .populate('shop', 'name address phone owner') // ✅ Specify fields to populate
       .sort({ createdAt: -1 })
       .skip(skip)
       .limit(limitNum);
 
-    res.status(200).json({
+      res.status(200).json({
       success: true,
       message: 'Products retrieved successfully',
       data: products,
@@ -200,6 +220,7 @@ const getAllProducts = async (req, res) => {
     });
 
   } catch (error) {
+    console.error('❌ Error in getAllProducts:', error);
     res.status(500).json({
       success: false,
       message: 'Server error',
@@ -230,7 +251,7 @@ const getProductsByShop = async (req, res) => {
     // Build query
     let query = { shop: shopId };
 
-    if (category && category.trim()) {
+    if (category && category.trim() && category.toLowerCase() !== 'all') {
       query.category = { $regex: category.trim(), $options: 'i' };
     }
 
@@ -251,7 +272,7 @@ const getProductsByShop = async (req, res) => {
 
     // Fetch products with pagination
     const products = await Product.find(query)
-      .populate('shop', 'name address phone')
+      .populate('shop')
       .sort({ createdAt: -1 })
       .skip(skip)
       .limit(limitNum);

@@ -10,16 +10,14 @@ const generateToken = (userId) => {
 // Register User
 const register = async (req, res) => {
   try {
+    const { name, email, password } = req.body;
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
       return res.status(400).json({
         success: false,
-        message: 'Validation errors',
-        errors: errors.array()
+        message: errors.array(),
       });
     }
-
-    const { name, email, password } = req.body;
 
     // Check if user already exists
     const existingUser = await User.findOne({ email });
